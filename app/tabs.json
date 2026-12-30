@@ -1,0 +1,41 @@
+[
+  {
+    "id": "semiconductor-export",
+    "title": "반도체 수출",
+    "heading": "한국 반도체 월별 수출액",
+    "source": "과학기술정보통신부 「ICT수출입통계」 IT산업별/월별 수출 현황",
+    "sourceUrl": "https://kosis.kr/statHtml/statHtml.do?orgId=127&tblId=DT_092_115_2009_S023",
+    "note": "ICT 통계 기준의 반도체입니다. 산업통상부 보도자료나 관세청의 '반도체'와는 분류 범위가 조금 다를 수 있습니다.",
+    "unitToUsd": 1,
+    "kosis": {
+      "orgId": "127",
+      "tblId": "DT_092_115_2009_S023",
+      "itmId": "13103131003T1",
+      "objL1": [
+        "13102131003A.AF11100000"
+      ],
+      "prdSe": "M",
+      "start": "200001"
+    }
+  },
+  {
+    "id": "total-export",
+    "title": "전체 수출",
+    "heading": "한국 전체 월별 수출액",
+    "source": "관세청 「무역통계」 수출입총괄",
+    "sourceUrl": "https://kosis.kr/statHtml/statHtml.do?orgId=134&tblId=DT_134001_001",
+    "note": "통관 기준 수출금액입니다. 최근 월은 이후 정정될 수 있습니다.",
+    "unitToUsd": 1000,
+    "kosis": {
+      "orgId": "134",
+      "tblId": "DT_134001_001",
+      "itmId": "T002",
+      "objL1": [
+        "ALL",
+        ""
+      ],
+      "prdSe": "M",
+      "start": "200001"
+    }
+  }
+]

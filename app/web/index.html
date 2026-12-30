@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-title" content="내 통계">
+<title>내 통계</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f5f6f7; --surface: #fff; --ink: #191919; --ink2: #5c5f63; --line: #e2e4e7;
+  --series: #257de0; --up: #257de0; --down: #ec4647; --bad: #b42324;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101112; --surface: #191919; --ink: #efefef; --ink2: #a3a5a8; --line: #323437;
+    --series: #338ced; --up: #338ced; --down: #eb6263; --bad: #f08a8b;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.55 -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif; word-break: keep-all; }
+main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 48px; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+.top { display: flex; align-items: flex-end; gap: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px; color: var(--ink2); white-space: nowrap; }
+.tabs button[aria-selected=true] { color: var(--ink); font-weight: 650; border-color: var(--series); }
+.actions { display: flex; gap: 8px; padding-bottom: 8px; }
+.btn { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; }
+.btn:disabled { opacity: .55; cursor: default; }
+h1 { font-size: 24px; line-height: 1.3; margin: 28px 0 4px; }
+.latest { display: flex; gap: 12px 40px; flex-wrap: wrap; margin: 14px 0 20px; }
+.latest b { display: block; font-size: 28px; line-height: 1.25; font-weight: 650; }
+.latest span, .meta, .note { color: var(--ink2); font-size: 13.5px; }
+.range { display: flex; gap: 6px; margin-bottom: 12px; }
+.range button[aria-pressed=true] { border-color: var(--series); font-weight: 650; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 16px 10px; margin-bottom: 14px; }
+h2 { font-size: 15px; margin: 0 0 6px; font-weight: 650; }
+h2 small { color: var(--ink2); font-weight: 400; font-size: 13px; }
+.plot { position: relative; }
+svg { display: block; width: 100%; touch-action: pan-y; }
+svg text { fill: var(--ink2); font-size: 12px; }
+svg text.end { fill: var(--ink); font-weight: 650; }
+.tip { position: absolute; top: 4px; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 7px; padding: 6px 10px; font-size: 13px; box-shadow: 0 3px 12px #0002; white-space: nowrap; }
+.tip b { display: block; font-size: 15px; }
+details { margin: 16px 0; }
+summary { cursor: pointer; }
+.scroll { max-height: 420px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+thead th { position: sticky; top: 0; background: var(--surface); font-size: 13px; }
+.notice { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 14px 16px; margin-top: 16px; }
+.notice p { margin: 0 0 10px; }
+.notice form { display: flex; gap: 8px; flex-wrap: wrap; }
+.notice input { flex: 1; min-width: 200px; background: var(--page); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; }
+#msg { margin: 10px 0 0; min-height: 1.5em; font-size: 14px; }
+.bad { color: var(--bad); }
+a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="actions" id="actions" hidden>
+      <button class="btn" id="keyBtn">인증키</button>
+      <button class="btn" id="refresh">새로고침</button>
+    </div>
+  </div>
+  <section class="notice" id="keyBox" hidden>
+    <p><b>KOSIS 인증키를 등록하면 새 자료를 자동으로 모읍니다.</b><br>
+      <a href="https://kosis.kr/openapi/index/index.jsp" target="_blank" rel="noopener">KOSIS 공유서비스</a>에서 회원가입 후 활용신청을 하면 무료로 받을 수 있습니다. 키는 이 맥에만 저장됩니다.</p>
+    <form id="keyForm">
+      <input id="key" type="password" autocomplete="off" aria-label="KOSIS 인증키" placeholder="인증키 붙여넣기">
+      <button class="btn">저장하고 모으기</button>
+    </form>
+  </section>
+  <p id="msg" role="status"></p>
+  <div id="view"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const RANGES = [['3년', 36], ['5년', 60], ['10년', 120], ['전체', Infinity]];
+const STATE_URL = '/api/state';
+let state = null, range = 60, current = decodeURIComponent(location.hash.slice(1));
+
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids); return n;
+}
+function svg(tag, attrs, text) {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  return n;
+}
+const label = p => `${p.slice(0, 4)}년 ${+p.slice(4)}월`;
+const money = v => v.toLocaleString('ko-KR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '억 달러';
+const pct = v => v == null ? '비교 자료 없음' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
+const shift = (p, n) => { const m = +p.slice(0, 4) * 12 + +p.slice(4) - 1 + n; return `${Math.floor(m / 12)}${String(m % 12 + 1).padStart(2, '0')}`; };
+
+function rowsOf(tab) {
+  const v = tab.values, change = (p, n) => v[shift(p, n)] ? (v[p] / v[shift(p, n)] - 1) * 100 : null;
+  return Object.keys(v).sort().map(p => ({p, v: v[p] * tab.unitToUsd / 1e8, yoy: change(p, -12), mom: change(p, -1)}));
+}
+function ticks(min, max, n = 4) {
+  const raw = (max - min || 1) / n, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => s >= raw);
+  const out = [];
+  for (let t = Math.floor(min / step); t <= Math.ceil(max / step); t++) out.push(t * step);
+  return out;
+}
+
+function chart(rows, key, height, fmt, aria) {
+  const W = Math.max(320, Math.min(1040, $('view').clientWidth) - 34), L = 52, R = 14, T = 22, B = 24;
+  const have = rows.filter(r => r[key] != null);
+  const box = el('div', {className: 'plot'});
+  if (!have.length) { box.append(el('p', {className: 'note', textContent: '표시할 자료가 없습니다.'})); return box; }
+  const ys = have.map(r => r[key]), tk = ticks(Math.min(0, ...ys), Math.max(0, ...ys));
+  const lo = tk[0], hi = tk.at(-1), slot = (W - L - R) / rows.length;
+  const x = i => L + slot * (i + .5), y = v => T + (hi - v) / (hi - lo) * (height - T - B);
+  const s = svg('svg', {viewBox: `0 0 ${W} ${height}`, height, role: 'img', tabindex: 0, 'aria-label': aria});
+  for (const t of tk) {
+    s.append(svg('line', {x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: t === 0 ? 'var(--ink2)' : 'var(--line)'}));
+    s.append(svg('text', {x: L - 8, y: y(t) + 4, 'text-anchor': 'end'}, t.toLocaleString('ko-KR')));
+  }
+  const years = rows.map((r, i) => [r.p, i]).filter(([p]) => p.endsWith('01'));
+  const every = Math.ceil(years.length / (W / 70));
+  years.forEach(([p, i], n) => { if (n % every === 0) s.append(svg('text', {x: x(i), y: height - 6, 'text-anchor': 'middle'}, p.slice(0, 4))); });
+  if (key === 'v') {
+    const pts = rows.map((r, i) => `${x(i)},${y(r.v)}`);
+    s.append(svg('polygon', {points: `${x(0)},${y(0)} ${pts.join(' ')} ${x(rows.length - 1)},${y(0)}`, fill: 'var(--series)', opacity: .1}));
+    s.append(svg('polyline', {points: pts.join(' '), fill: 'none', stroke: 'var(--series)', 'stroke-width': 2, 'stroke-linejoin': 'round'}));
+    const i = rows.length - 1;
+    s.append(svg('circle', {cx: x(i), cy: y(rows[i].v), r: 4, fill: 'var(--series)', stroke: 'var(--surface)', 'stroke-width': 2}));
+    s.append(svg('text', {class: 'end', x: W - R, y: y(rows[i].v) - 9, 'text-anchor': 'end'}, Math.round(rows[i].v).toLocaleString('ko-KR')));
+  } else {
+    const w = Math.max(1, Math.min(18, slot - Math.min(2, slot * .3)));
+    rows.forEach((r, i) => { if (r[key] == null) return;
+      s.append(svg('rect', {x: x(i) - w / 2, width: w, y: Math.min(y(0), y(r[key])), height: Math.abs(y(r[key]) - y(0)), rx: Math.min(2, w / 4), fill: r[key] < 0 ? 'var(--down)' : 'var(--up)'})); });
+  }
+  const hair = svg('line', {y1: T, y2: height - B, stroke: 'var(--ink2)', visibility: 'hidden'});
+  s.append(hair);
+  const tip = el('div', {className: 'tip', hidden: true});
+  let at = rows.length - 1;
+  const show = i => {
+    at = Math.max(0, Math.min(rows.length - 1, i));
+    hair.setAttribute('x1', x(at)); hair.setAttribute('x2', x(at)); hair.setAttribute('visibility', 'visible');
+    tip.hidden = false;
+    tip.replaceChildren(el('b', {textContent: fmt(rows[at][key])}), label(rows[at].p));
+    const px = x(at) / W * box.clientWidth, right = px > box.clientWidth / 2;
+    tip.style.left = right ? '' : px + 10 + 'px';
+    tip.style.right = right ? box.clientWidth - px + 10 + 'px' : '';
+  };
+  const hide = () => { tip.hidden = true; hair.setAttribute('visibility', 'hidden'); };
+  s.addEventListener('pointermove', e => { const r = s.getBoundingClientRect(); show(Math.floor(((e.clientX - r.left) / r.width * W - L) / slot)); });
+  s.addEventListener('pointerleave', hide);
+  s.addEventListener('focus', () => { if (s.matches(':focus-visible')) show(at); });
+  s.addEventListener('blur', hide);
+  s.addEventListener('keydown', e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); show(at + d); } });
+  box.append(s, tip);
+  return box;
+}
+
+function card(title, unit, plot) {
+  return el('section', {className: 'card'}, el('h2', {}, title + ' ', el('small', {textContent: unit})), plot);
+}
+function stat(name, value) { return el('div', {}, el('span', {textContent: name}), el('b', {textContent: value})); }
+
+function render() {
+  const tab = state.tabs.find(t => t.id === current) || state.tabs[0];
+  current = tab.id;
+  $('tabs').replaceChildren(...state.tabs.map(t => {
+    const b = el('button', {textContent: t.title, onclick: () => { current = t.id; history.replaceState(null, '', '#' + t.id); render(); }});
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', t === tab); return b;
+  }));
+  document.title = tab.title + ' | 내 통계';
+  const all = rowsOf(tab), view = $('view');
+  const open = view.querySelector('details')?.open;
+  if (!all.length) {
+    view.replaceChildren(el('h1', {textContent: tab.heading}), el('p', {textContent: tab.error || '아직 모은 자료가 없습니다. 새로고침을 눌러 주세요.'}));
+    return;
+  }
+  const rows = all.slice(range === Infinity ? 0 : -range), last = all.at(-1);
+  const picks = el('div', {className: 'range'}, ...RANGES.map(([t, n]) => {
+    const b = el('button', {className: 'btn', textContent: t, onclick: () => { range = n; render(); }});
+    b.setAttribute('aria-pressed', n === range); return b;
+  }));
+  const body = el('tbody', {}, ...[...rows].reverse().map(r => el('tr', {}, ...[label(r.p), money(r.v), pct(r.yoy), pct(r.mom)].map(t => el('td', {textContent: t})))));
+  const table = el('table', {}, el('thead', {}, el('tr', {}, ...['월', '수출액', '전년 같은 달 대비', '전월 대비'].map(t => el('th', {textContent: t})))), body);
+  const link = el('a', {href: tab.sourceUrl, target: '_blank', rel: 'noopener', textContent: tab.source});
+  view.replaceChildren(
+    el('h1', {textContent: tab.heading}),
+    el('div', {className: 'latest'}, stat(label(last.p), money(last.v)), stat('전년 같은 달 대비', pct(last.yoy)), stat('전월 대비', pct(last.mom))),
+    picks,
+    card('월별 수출액', '억 달러', chart(rows, 'v', 320, money, `${tab.heading} 그래프. 좌우 화살표로 월별 값을 볼 수 있습니다.`)),
+    card('전년 같은 달 대비 증감률', '%', chart(rows, 'yoy', 200, pct, '전년 같은 달 대비 증감률 그래프. 좌우 화살표로 월별 값을 볼 수 있습니다.')),
+    el('details', {open: !!open}, el('summary', {textContent: '숫자 표로 보기'}), el('div', {className: 'scroll'}, table)),
+    el('p', {className: 'note'}, '출처: KOSIS, ', link, el('br'), tab.note, el('br'), `마지막 수집: ${tab.updated ? tab.updated.slice(0, 16).replace('T', ' ') : '없음'}`),
+  );
+  if (tab.error) view.prepend(el('p', {className: 'bad', textContent: '새 자료를 모으지 못해 저장된 자료를 보여드립니다. ' + tab.error}));
+}
+
+async function load() {
+  state = await (await fetch(STATE_URL)).json();
+  $('actions').hidden = !!state.readOnly;
+  if (!state.readOnly && !state.hasKey) $('keyBox').hidden = false;
+  render();
+}
+function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'bad' : ''; }
+async function post(path, body) {
+  say('자료를 모으는 중입니다…'); $('refresh').disabled = true;
+  try {
+    const r = await (await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})})).json();
+    await load(); say(r.message, !r.ok); return r.ok;
+  } catch { say('서비스에 연결하지 못했습니다. 맥이 켜져 있고 start.command가 실행 중인지 확인해 주세요.', true); }
+  finally { $('refresh').disabled = false; }
+}
+$('refresh').onclick = () => {
+  if (state && !state.hasKey) { $('keyBox').hidden = false; $('key').focus(); say('새 자료를 모으려면 인증키가 필요합니다.'); return; }
+  post('/api/refresh');
+};
+$('keyBtn').onclick = () => { $('keyBox').hidden = !$('keyBox').hidden; };
+$('keyForm').onsubmit = async e => {
+  e.preventDefault();
+  const key = $('key').value; $('key').value = '';
+  if (await post('/api/key', {key})) $('keyBox').hidden = true;
+};
+let timer; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => state && render(), 150); });
+load().catch(() => say('자료를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요. 맥에서 보는 중이라면 start.command가 실행 중인지 확인해 주세요.', true));
+</script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+name: 통계 갱신과 게시
+
+on:
+  schedule:
+    - cron: "37 23 * * *" # 매일 한국 시간 오전 8시 37분
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      # 수집에 실패해도 저장된 자료로 페이지는 게시하고, 마지막 단계에서 실패로 알린다.
+      - name: KOSIS 자료 모으기
+        id: collect
+        continue-on-error: true
+        env:
+          KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
+        run: |
+          if [ -z "$KOSIS_API_KEY" ]; then
+            echo "::notice::KOSIS_API_KEY가 없어 저장된 자료로 게시합니다."
+            exit 0
+          fi
+          python3 app/collect.py
+
+      - name: 값이 바뀌었으면 저장
+        run: |
+          if [ -n "$(git diff -I'"updated":' -- app/data)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "통계 자료 갱신" -- app/data
+            git push origin HEAD:main
+          fi
+
+      - name: 페이지 만들기
+        run: python3 app/publish.py site site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: 수집 실패 알림
+        if: steps.collect.outcome == 'failure'
+        run: |
+          echo "::error::KOSIS 자료를 모으지 못했습니다. 위의 'KOSIS 자료 모으기' 기록을 확인하세요."
+          exit 1
