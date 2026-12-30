@@ -59,6 +59,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
+      # 방금 올린 묶음이 GitHub 목록에 나타날 때까지 잠시 기다린다. (바로 게시하면 못 찾아 실패함)
+      - run: sleep 15
       - id: deploy
         uses: actions/deploy-pages@v4
 
