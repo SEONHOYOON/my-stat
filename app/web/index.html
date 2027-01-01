@@ -382,7 +382,7 @@ function renderPrices(tab, view, open) {
     const change = (p, n) => price(shift(p, n)) ? (price(p) / price(shift(p, n)) - 1) * 100 : null;
     return {name: i.name, rows: months.map(p => ({p, v: price(p), yoy: change(p, -12), mom: change(p, -1)}))};
   });
-  const kg = v => tab.index ? v.toFixed(1) : Math.round(v).toLocaleString('ko-KR'), last = series[0].rows.at(-1);
+  const kg = v => tab.index ? (Math.round(v * 10) / 10).toFixed(1) : Math.round(v).toLocaleString('ko-KR'), last = series[0].rows.at(-1);
   const arrow = v => {
     if (v == null) return el('td', {textContent: '-'});
     const way = v > 0 ? 'up' : v < 0 ? 'down' : '', word = {up: '증가', down: '감소'}[way] || '변동 없음';
@@ -390,7 +390,7 @@ function renderPrices(tab, view, open) {
     td.setAttribute('aria-label', `${Math.abs(v).toFixed(1)}% ${word}`); return td;
   };
   const head = (...names) => el('thead', {}, el('tr', {}, ...names.map(t => el('th', {textContent: t}))));
-  const summary = el('table', {className: 'prices'}, head(label(last.p), unit, '1년 전 대비', '전월 대비'),
+  const summary = el('table', {className: 'prices'}, head(label(last.p), tab.index ? '지수' : unit, '1년 전 대비', '전월 대비'),
     el('tbody', {}, ...series.map(s => { const r = s.rows.at(-1); return el('tr', {}, el('th', {scope: 'row', textContent: s.name}), el('td', {textContent: kg(r.v)}), arrow(r.yoy), arrow(r.mom)); })));
   const charts = series.map(s => chart(s.rows, 'v', 210, v => tab.index ? `지수 ${kg(v)}` : kg(v) + unit, `${s.name} 수출 가격 그래프. ${HELP}`));
   const body = el('tbody');
