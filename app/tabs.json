@@ -19,6 +19,54 @@
     }
   },
   {
+    "id": "chip-price-index",
+    "title": "반도체 가격",
+    "heading": "반도체 제품별 수출 가격",
+    "unit": "2020년=100",
+    "source": "한국은행 「수출입물가조사」 수출물가지수(품목별)",
+    "sourceUrl": "https://kosis.kr/search/search.do?query=수출물가지수",
+    "note": "한국은행이 조사한 수출 가격을 2020년 평균 100으로 바꾼 지수이며 달러 기준입니다. 금액이 아니라서 제품끼리 어느 쪽이 더 비싼지는 알 수 없고, 2020년보다 얼마나 올랐는지를 비교할 수 있습니다. HBM은 따로 발표되지 않습니다. 최근 달은 잠정치라 나중에 바뀔 수 있습니다.",
+    "index": {
+      "orgId": "301",
+      "tblId": "DT_402Y016",
+      "basis": "달러",
+      "start": "201001",
+      "products": [
+        {
+          "id": "dram",
+          "name": "D램",
+          "match": [
+            "D램",
+            "DRAM",
+            "디램"
+          ]
+        },
+        {
+          "id": "nand",
+          "name": "낸드플래시",
+          "match": [
+            "플래시메모리"
+          ]
+        },
+        {
+          "id": "ssd",
+          "name": "SSD",
+          "match": [
+            "컴퓨터기억장치",
+            "SSD"
+          ]
+        },
+        {
+          "id": "system",
+          "name": "시스템반도체",
+          "match": [
+            "시스템반도체"
+          ]
+        }
+      ]
+    }
+  },
+  {
     "id": "memory-price",
     "title": "메모리 단가",
     "heading": "메모리 제품별 수출 단가",
@@ -49,7 +97,8 @@
           "name": "D램 모듈"
         }
       ]
-    }
+    },
+    "unit": "달러/kg"
   },
   {
     "id": "total-export",

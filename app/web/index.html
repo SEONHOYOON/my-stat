@@ -316,7 +316,7 @@ function render() {
   }));
   document.title = tab.title + ' | 내 통계';
   const view = $('view'), open = view.querySelector('details')?.open;
-  if (tab.customs) return renderPrices(tab, view, open);
+  if (tab.customs || tab.index) return renderPrices(tab, view, open);
   const all = rowsOf(tab);
   if (!all.length) {
     view.replaceChildren(el('h1', {textContent: tab.heading}), el('p', {textContent: tab.error || '아직 모은 자료가 없습니다. 새로고침을 눌러 주세요.'}));
@@ -366,21 +366,23 @@ function periodControls(all, charts, fill) {
     el('p', {className: 'period'}, shown, el('span', {textContent: '그래프를 두 손가락으로 벌리면 기간이 좁아집니다'}))];
 }
 
-// 제품별 수출 단가 탭: 제품마다 눈금이 따로인 그래프를 하나씩 그린다.
+// 제품별 가격 탭(관세청 단가, 한국은행 지수): 제품마다 눈금이 따로인 그래프를 하나씩 그린다.
 function renderPrices(tab, view, open) {
-  const has = tab.products || {}, items = tab.customs.products.filter(i => has[i.hs]);
+  const has = tab.products || {}, unit = tab.unit;
+  const items = (tab.customs || tab.index).products.map(i => ({...i, id: i.id || i.hs})).filter(i => has[i.id]);
   // 모든 제품에 값이 있는 달만 써서 그래프들의 기간을 맞춘다.
-  const months = items.length ? Object.keys(has[items[0].hs]).filter(p => items.every(i => has[i.hs][p])).sort() : [];
+  const months = items.length ? Object.keys(has[items[0].id]).filter(p => items.every(i => has[i.id][p])).sort() : [];
   if (!months.length) {
     view.replaceChildren(el('h1', {textContent: tab.heading}), el('p', {textContent: tab.error || '아직 모은 자료가 없습니다.'}));
     return;
   }
   const series = items.map(i => {
-    const price = p => has[i.hs][p] ? has[i.hs][p][0] / has[i.hs][p][1] : null;
+    // 관세청 자료는 [수출액, 무게]라서 나누고, 지수는 값 그대로 쓴다.
+    const price = p => { const v = has[i.id][p]; return v == null ? null : Array.isArray(v) ? v[0] / v[1] : v; };
     const change = (p, n) => price(shift(p, n)) ? (price(p) / price(shift(p, n)) - 1) * 100 : null;
     return {name: i.name, rows: months.map(p => ({p, v: price(p), yoy: change(p, -12), mom: change(p, -1)}))};
   });
-  const kg = v => Math.round(v).toLocaleString('ko-KR'), last = series[0].rows.at(-1);
+  const kg = v => tab.index ? v.toFixed(1) : Math.round(v).toLocaleString('ko-KR'), last = series[0].rows.at(-1);
   const arrow = v => {
     if (v == null) return el('td', {textContent: '-'});
     const way = v > 0 ? 'up' : v < 0 ? 'down' : '', word = {up: '증가', down: '감소'}[way] || '변동 없음';
@@ -388,9 +390,9 @@ function renderPrices(tab, view, open) {
     td.setAttribute('aria-label', `${Math.abs(v).toFixed(1)}% ${word}`); return td;
   };
   const head = (...names) => el('thead', {}, el('tr', {}, ...names.map(t => el('th', {textContent: t}))));
-  const summary = el('table', {className: 'prices'}, head(label(last.p), '달러/kg', '1년 전 대비', '전월 대비'),
+  const summary = el('table', {className: 'prices'}, head(label(last.p), unit, '1년 전 대비', '전월 대비'),
     el('tbody', {}, ...series.map(s => { const r = s.rows.at(-1); return el('tr', {}, el('th', {scope: 'row', textContent: s.name}), el('td', {textContent: kg(r.v)}), arrow(r.yoy), arrow(r.mom)); })));
-  const charts = series.map(s => chart(s.rows, 'v', 210, v => kg(v) + '달러/kg', `${s.name} 수출 단가 그래프. ${HELP}`));
+  const charts = series.map(s => chart(s.rows, 'v', 210, v => tab.index ? `지수 ${kg(v)}` : kg(v) + unit, `${s.name} 수출 가격 그래프. ${HELP}`));
   const body = el('tbody');
   const controls = periodControls(series[0].rows, charts, rows => {
     const at = new Map(series[0].rows.map((r, i) => [r.p, i]));
@@ -399,7 +401,7 @@ function renderPrices(tab, view, open) {
   view.replaceChildren(
     el('h1', {textContent: tab.heading}),
     ...insight(tab, last), summary, ...controls,
-    ...charts.map((c, i) => card(series[i].name, '달러/kg', c)),
+    ...charts.map((c, i) => card(series[i].name, unit, c)),
     el('details', {open: !!open}, el('summary', {textContent: '숫자 표로 보기'}),
       el('div', {className: 'scroll'}, el('table', {}, head('월', ...series.map(s => s.name)), body))),
     el('p', {className: 'note'}, '출처: ', el('a', {href: tab.sourceUrl, target: '_blank', rel: 'noopener', textContent: tab.source}), el('br'), tab.note, el('br'),

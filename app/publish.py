@@ -25,8 +25,8 @@ def site(out):
     html = html.replace(LOCAL, "const STATE_URL = 'state.json';")
     tabs = [{**{k: v for k, v in t.items() if k != "kosis"}, **load_data(t["id"])}
             for t in public_tabs()]
-    # 아직 자료를 한 번도 못 받은 관세청 탭은 빈 화면 대신 숨긴다.
-    tabs = [t for t in tabs if "customs" not in t or t.get("products")]
+    # 제품별 탭은 자료를 한 번도 못 받았으면 빈 화면 대신 숨긴다.
+    tabs = [t for t in tabs if t.get("products") or not ("customs" in t or "index" in t)]
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / "state.json").write_text(
         json.dumps({"readOnly": True, "tabs": tabs}, ensure_ascii=False), encoding="utf-8")

@@ -197,12 +197,72 @@ def collect_customs(tab, key):
     })
 
 
+def collect_index(tab, key):
+    """여러 제품의 지수를 한 통계표에서 받는다. 코드 대신 제품 이름으로 항목을 찾는다."""
+    c, today = tab["index"], dt.date.today()
+    base = {"method": "getList", "apiKey": key, "format": "json", "jsonVD": "Y",
+            "orgId": c["orgId"], "tblId": c["tblId"], "prdSe": "M"}
+
+    # 1) 최근 몇 달만 받아 제품 이름에 맞는 코드를 찾는다.
+    recent = (today - dt.timedelta(days=120)).strftime("%Y%m")
+    span = {"startPrdDe": recent, "endPrdDe": today.strftime("%Y%m")}
+    levels = {"objL1": "ALL"}
+    try:
+        sample = request_kosis({**base, **span, "itmId": "ALL", **levels})
+    except CollectError as e:
+        if e.code not in ("20", "21"):
+            raise
+        levels["objL2"] = "ALL"  # 분류가 두 단계인 통계표
+        sample = request_kosis({**base, **span, "itmId": "ALL", **levels})
+
+    def names(row):
+        return [str(row.get(k) or "") for k in ("ITM_NM", "C1_NM", "C2_NM")]
+
+    # 원화·달러·계약통화 기준이 나뉘어 있으면 정해 둔 기준만 쓴다.
+    if any(c["basis"] in n for row in sample for n in names(row)):
+        sample = [r for r in sample if any(c["basis"] in n for n in names(r))]
+    codes = {}
+    for item in c["products"]:
+        found = {(r.get("ITM_ID"), r.get("C1"), r.get("C2")) for r in sample
+                 if any(n.replace(" ", "") in item["match"] for n in names(r))}
+        if len(found) > 1:
+            raise CollectError(f"{item['name']}에 해당하는 항목이 여러 개입니다.")
+        if found:
+            codes[item["id"]] = found.pop()
+        else:
+            print(f"::notice::{tab['id']}: {item['name']} 항목을 찾지 못해 건너뜁니다.")
+    if not codes:
+        raise CollectError("통계표에서 제품 항목을 찾지 못했습니다.")
+
+    # 2) 찾은 코드로 전체 기간을 받는다.
+    saved, products = load_data(tab["id"]).get("products", {}), {}
+    for pid, (itm, c1, c2) in codes.items():
+        query = {**base, "itmId": itm, "objL1": c1,
+                 "startPrdDe": c["start"], "endPrdDe": today.strftime("%Y%m")}
+        if c2:
+            query["objL2"] = c2
+        new = {}
+        for row in request_kosis(query):
+            try:
+                new[str(row["PRD_DE"])] = float(str(row["DT"]).replace(",", ""))
+            except (KeyError, ValueError):
+                continue
+        if not new:
+            raise CollectError(f"{pid} 자료가 비어 있습니다.")
+        products[pid] = dict(sorted({**saved.get(pid, {}), **new}.items()))
+    write_json(DATA / f"{tab['id']}.json", {
+        "updated": dt.datetime.now().isoformat(timespec="seconds"), "products": products,
+    })
+
+
 def collect_all(key, customs_key=""):
     """모든 탭을 모으고 {탭 id: 오류 문구}를 돌려준다. 한 탭이 실패해도 나머지는 모은다."""
     errors = {}
     for tab in load_tabs():
         try:
-            if "customs" not in tab:
+            if "index" in tab:
+                collect_index(tab, key)
+            elif "customs" not in tab:
                 collect(tab, key)
             elif customs_key:
                 collect_customs(tab, customs_key)
