@@ -9,6 +9,7 @@ import os
 import re
 import statistics
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -79,13 +80,18 @@ def write_json(path, obj, mode=0o644):
 
 def request_kosis(params):
     url = API + "?" + urllib.parse.urlencode(params)
-    try:
-        with urllib.request.urlopen(url, timeout=30) as r:
-            body = r.read().decode("utf-8", "replace")
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        # 주소에 인증키가 들어 있으므로 오류에 주소를 싣지 않는다.
-        reason = getattr(e, "reason", None) or type(e).__name__
-        raise CollectError(f"KOSIS에 연결하지 못했습니다. ({reason})") from None
+    for wait in (10, 30, None):  # KOSIS가 잠시 응답하지 않을 때가 있어 두 번 더 시도한다.
+        try:
+            with urllib.request.urlopen(url, timeout=30) as r:
+                body = r.read().decode("utf-8", "replace")
+            break
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if wait is not None:
+                time.sleep(wait)
+                continue
+            # 주소에 인증키가 들어 있으므로 오류에 주소를 싣지 않는다.
+            reason = getattr(e, "reason", None) or type(e).__name__
+            raise CollectError(f"KOSIS에 연결하지 못했습니다. ({reason})") from None
     try:
         result = json.loads(body)
     except ValueError:
