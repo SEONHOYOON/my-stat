@@ -36,6 +36,7 @@ jobs:
         continue-on-error: true
         env:
           KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
         run: |
           if [ -z "$KOSIS_API_KEY" ]; then
             echo "::notice::KOSIS_API_KEY가 없어 저장된 자료로 게시합니다."
@@ -45,6 +46,7 @@ jobs:
 
       - name: 값이 바뀌었으면 저장
         run: |
+          git add -N app/data # 처음 생긴 자료 파일도 비교에 넣는다.
           if [ -n "$(git diff -I'"updated":' -- app/data)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -67,5 +69,5 @@ jobs:
       - name: 수집 실패 알림
         if: steps.collect.outcome == 'failure'
         run: |
-          echo "::error::KOSIS 자료를 모으지 못했습니다. 위의 'KOSIS 자료 모으기' 기록을 확인하세요."
+          echo "::error::KOSIS 또는 관세청 자료를 모으지 못했습니다. 위의 'KOSIS 자료 모으기' 기록을 확인하세요."
           exit 1

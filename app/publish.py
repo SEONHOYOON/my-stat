@@ -25,6 +25,8 @@ def site(out):
     html = html.replace(LOCAL, "const STATE_URL = 'state.json';")
     tabs = [{**{k: v for k, v in t.items() if k != "kosis"}, **load_data(t["id"])}
             for t in public_tabs()]
+    # 아직 자료를 한 번도 못 받은 관세청 탭은 빈 화면 대신 숨긴다.
+    tabs = [t for t in tabs if "customs" not in t or t.get("products")]
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / "state.json").write_text(
         json.dumps({"readOnly": True, "tabs": tabs}, ensure_ascii=False), encoding="utf-8")
@@ -39,7 +41,8 @@ def repo(out):
     (app / "tabs.json").write_text(
         json.dumps(public_tabs(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for t in public_tabs():
-        shutil.copyfile(DATA / f"{t['id']}.json", app / "data" / f"{t['id']}.json")
+        if (DATA / f"{t['id']}.json").exists():
+            shutil.copyfile(DATA / f"{t['id']}.json", app / "data" / f"{t['id']}.json")
     ids = {t["id"] for t in public_tabs()}
     for name in ("provisional.json", "insights.json"):
         kept = {k: v for k, v in load_extra(name).items() if k in ids}

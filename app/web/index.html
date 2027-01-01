@@ -46,6 +46,14 @@ h1 { font-size: 24px; line-height: 1.3; margin: 28px 0 4px; }
 .latest .up i { color: var(--up); }
 .latest .down i { color: var(--down); }
 .range { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.prices { width: 100%; margin: 14px 0 20px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; border-spacing: 0; border-collapse: separate; }
+.prices th, .prices td { padding: 8px 10px; }
+.prices tbody th { font-weight: 650; }
+.prices thead th { position: static; }
+.prices tr:last-child > * { border-bottom: 0; }
+.prices i { font-style: normal; font-size: .8em; }
+.prices .up i { color: var(--up); }
+.prices .down i { color: var(--down); }
 .period { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0 0 12px; font-size: 14px; }
 .period b { font-weight: 650; }
 .period span { color: var(--ink2); }
@@ -297,6 +305,8 @@ function insight(tab, last) {
     el('p', {className: 'note', textContent: `${old}Claude가 ${c.basis}까지 보고 ${c.written.replaceAll('-', '.')}에 쓴 해석입니다. 투자 조언이 아닙니다.`}))];
 }
 
+const HELP = '좌우 화살표로 월별 값을 보고, 더하기와 빼기로 기간을 바꿀 수 있습니다.';
+
 function render() {
   const tab = state.tabs.find(t => t.id === current) || state.tabs[0];
   current = tab.id;
@@ -305,43 +315,97 @@ function render() {
     b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', t === tab); return b;
   }));
   document.title = tab.title + ' | 내 통계';
-  const all = rowsOf(tab), view = $('view');
-  const open = view.querySelector('details')?.open;
+  const view = $('view'), open = view.querySelector('details')?.open;
+  if (tab.customs) return renderPrices(tab, view, open);
+  const all = rowsOf(tab);
   if (!all.length) {
     view.replaceChildren(el('h1', {textContent: tab.heading}), el('p', {textContent: tab.error || '아직 모은 자료가 없습니다. 새로고침을 눌러 주세요.'}));
     return;
   }
-  const last = all.at(-1);
-  const picks = RANGES.map(([t, n]) => el('button', {className: 'btn', textContent: t, onclick: () => { span = n; back = 0; redraw(); }}));
-  const shown = el('b'), body = el('tbody');
+  const last = all.at(-1), body = el('tbody');
   const table = el('table', {}, el('thead', {}, el('tr', {}, ...['월', '수출액', '전년 같은 달 대비', '전월 대비'].map(t => el('th', {textContent: t})))), body);
-  const help = '좌우 화살표로 월별 값을 보고, 더하기와 빼기로 기간을 바꿀 수 있습니다.';
   const charts = [
-    chart(all, 'v', 320, money, `${tab.heading} 그래프. ${help}`),
-    chart(all, 'yoy', 200, pct, `전년 같은 달 대비 증감률 그래프. ${help}`),
+    chart(all, 'v', 320, money, `${tab.heading} 그래프. ${HELP}`),
+    chart(all, 'yoy', 200, pct, `전년 같은 달 대비 증감률 그래프. ${HELP}`),
   ];
-  redraw = () => {
-    const [start, n] = windowOf(all.length), rows = all.slice(start, start + n);
-    charts.forEach(c => c.draw());
-    shown.textContent = `${label(rows[0].p)} ~ ${label(rows.at(-1).p)}`;
-    picks.forEach((b, i) => b.setAttribute('aria-pressed', start + n === all.length && n === Math.min(RANGES[i][1], all.length)));
+  const controls = periodControls(all, charts, rows => {
     body.replaceChildren(...rows.reverse().map(r => el('tr', {}, ...[name(r), money(r.v), pct(r.yoy), pct(r.mom)].map(t => el('td', {textContent: t})))));
-  };
+  });
   const early = Object.entries(tab.provisional || {}).flatMap(([p, e]) => [`${label(p)}은 잠정치입니다. KOSIS에 값이 올라오면 자동으로 바뀝니다. 출처: `, el('a', {href: e.sourceUrl, target: '_blank', rel: 'noopener', textContent: e.source}), el('br')]);
   const link = el('a', {href: tab.sourceUrl, target: '_blank', rel: 'noopener', textContent: tab.source});
   view.replaceChildren(
     el('h1', {textContent: tab.heading}),
     ...insight(tab, last),
     el('div', {className: 'latest'}, stat(name(last), money(last.v)), delta('전년 같은 달 대비', last.yoy, last.yoyAmt), delta('전월 대비', last.mom, last.momAmt)),
-    el('div', {className: 'range'}, ...picks),
-    el('p', {className: 'period'}, shown, el('span', {textContent: '그래프를 두 손가락으로 벌리면 기간이 좁아집니다'})),
+    ...controls,
     card('월별 수출액', '억 달러', charts[0]),
     card('전년 같은 달 대비 증감률', '%, 빨강은 증가, 파랑은 감소', charts[1]),
     el('details', {open: !!open}, el('summary', {textContent: '숫자 표로 보기'}), el('div', {className: 'scroll'}, table)),
     el('p', {className: 'note'}, '출처: KOSIS, ', link, el('br'), tab.note, el('br'), ...early, `마지막 수집: ${tab.updated ? tab.updated.slice(0, 16).replace('T', ' ') : '없음'}`),
   );
+  finish(tab, view);
+}
+
+function finish(tab, view) {
   redraw();
   if (tab.error) view.prepend(el('p', {className: 'bad', textContent: '새 자료를 모으지 못해 저장된 자료를 보여드립니다. ' + tab.error}));
+}
+
+// 기간 버튼과 지금 보는 기간. 기간이 바뀔 때마다 그래프를 다시 그리고 fill(보이는 달)을 부른다.
+function periodControls(all, charts, fill) {
+  const picks = RANGES.map(([t, n]) => el('button', {className: 'btn', textContent: t, onclick: () => { span = n; back = 0; redraw(); }}));
+  const shown = el('b');
+  redraw = () => {
+    const [start, n] = windowOf(all.length), rows = all.slice(start, start + n);
+    charts.forEach(c => c.draw());
+    shown.textContent = `${label(rows[0].p)} ~ ${label(rows.at(-1).p)}`;
+    picks.forEach((b, i) => b.setAttribute('aria-pressed', start + n === all.length && n === Math.min(RANGES[i][1], all.length)));
+    fill(rows);
+  };
+  return [el('div', {className: 'range'}, ...picks),
+    el('p', {className: 'period'}, shown, el('span', {textContent: '그래프를 두 손가락으로 벌리면 기간이 좁아집니다'}))];
+}
+
+// 제품별 수출 단가 탭: 제품마다 눈금이 따로인 그래프를 하나씩 그린다.
+function renderPrices(tab, view, open) {
+  const has = tab.products || {}, items = tab.customs.products.filter(i => has[i.hs]);
+  // 모든 제품에 값이 있는 달만 써서 그래프들의 기간을 맞춘다.
+  const months = items.length ? Object.keys(has[items[0].hs]).filter(p => items.every(i => has[i.hs][p])).sort() : [];
+  if (!months.length) {
+    view.replaceChildren(el('h1', {textContent: tab.heading}), el('p', {textContent: tab.error || '아직 모은 자료가 없습니다.'}));
+    return;
+  }
+  const series = items.map(i => {
+    const price = p => has[i.hs][p] ? has[i.hs][p][0] / has[i.hs][p][1] : null;
+    const change = (p, n) => price(shift(p, n)) ? (price(p) / price(shift(p, n)) - 1) * 100 : null;
+    return {name: i.name, rows: months.map(p => ({p, v: price(p), yoy: change(p, -12), mom: change(p, -1)}))};
+  });
+  const kg = v => Math.round(v).toLocaleString('ko-KR'), last = series[0].rows.at(-1);
+  const arrow = v => {
+    if (v == null) return el('td', {textContent: '-'});
+    const way = v > 0 ? 'up' : v < 0 ? 'down' : '', word = {up: '증가', down: '감소'}[way] || '변동 없음';
+    const td = el('td', {className: way}, el('i', {textContent: {up: '▲', down: '▼'}[way] || ''}), Math.abs(v).toFixed(1) + '%');
+    td.setAttribute('aria-label', `${Math.abs(v).toFixed(1)}% ${word}`); return td;
+  };
+  const head = (...names) => el('thead', {}, el('tr', {}, ...names.map(t => el('th', {textContent: t}))));
+  const summary = el('table', {className: 'prices'}, head(label(last.p), '달러/kg', '1년 전 대비', '전월 대비'),
+    el('tbody', {}, ...series.map(s => { const r = s.rows.at(-1); return el('tr', {}, el('th', {scope: 'row', textContent: s.name}), el('td', {textContent: kg(r.v)}), arrow(r.yoy), arrow(r.mom)); })));
+  const charts = series.map(s => chart(s.rows, 'v', 210, v => kg(v) + '달러/kg', `${s.name} 수출 단가 그래프. ${HELP}`));
+  const body = el('tbody');
+  const controls = periodControls(series[0].rows, charts, rows => {
+    const at = new Map(series[0].rows.map((r, i) => [r.p, i]));
+    body.replaceChildren(...rows.reverse().map(r => el('tr', {}, el('td', {textContent: label(r.p)}), ...series.map(s => el('td', {textContent: kg(s.rows[at.get(r.p)].v)})))));
+  });
+  view.replaceChildren(
+    el('h1', {textContent: tab.heading}),
+    ...insight(tab, last), summary, ...controls,
+    ...charts.map((c, i) => card(series[i].name, '달러/kg', c)),
+    el('details', {open: !!open}, el('summary', {textContent: '숫자 표로 보기'}),
+      el('div', {className: 'scroll'}, el('table', {}, head('월', ...series.map(s => s.name)), body))),
+    el('p', {className: 'note'}, '출처: ', el('a', {href: tab.sourceUrl, target: '_blank', rel: 'noopener', textContent: tab.source}), el('br'), tab.note, el('br'),
+      `마지막 수집: ${tab.updated ? tab.updated.slice(0, 16).replace('T', ' ') : '없음'}`),
+  );
+  finish(tab, view);
 }
 
 async function load() {

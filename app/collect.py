@@ -1,6 +1,7 @@
-"""KOSIS에서 월별 통계를 받아 app/data에 저장한다. 맥의 서버와 GitHub 자동 갱신이 함께 쓴다.
+"""KOSIS와 관세청에서 월별 통계를 받아 app/data에 저장한다. 맥의 서버와 GitHub 자동 갱신이 함께 쓴다.
 
-직접 실행하면 환경변수 KOSIS_API_KEY로 모든 탭을 모은다: python3 app/collect.py
+직접 실행하면 환경변수 KOSIS_API_KEY와 DATA_GO_KR_KEY(관세청, 없으면 건너뜀)로
+모든 탭을 모은다: python3 app/collect.py
 """
 import datetime as dt
 import json
@@ -11,12 +12,17 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent
 DATA = APP / "data"
 API = os.environ.get(
     "KOSIS_API", "https://kosis.kr/openapi/Param/statisticsParameterData.do"
+)
+
+CUSTOMS_API = os.environ.get(
+    "CUSTOMS_API", "https://apis.data.go.kr/1220000/Itemtrade/getItemtradeList"
 )
 
 ERRORS = {
@@ -57,7 +63,7 @@ def load_data(tab_id):
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
     early = load_extra("provisional.json").get(tab_id, {})
-    data["provisional"] = {p: v for p, v in early.items() if p not in data["values"]}
+    data["provisional"] = {p: v for p, v in early.items() if p not in data.get("values", {})}
     data["insight"] = load_extra("insights.json").get(tab_id)
     return data
 
@@ -135,12 +141,71 @@ def collect(tab, key):
     })
 
 
-def collect_all(key):
+def request_customs(key, hs, start, end):
+    """한 품목의 월별 {연월: [수출액(달러), 수출 중량(kg)]}. 조회 기간은 1년 이내여야 한다."""
+    # 공공데이터포털은 키를 두 형태로 준다. 이미 인코딩된 키면 풀어서 한 번만 인코딩되게 한다.
+    plain = urllib.parse.unquote(key) if "%" in key else key
+    url = CUSTOMS_API + "?" + urllib.parse.urlencode(
+        {"serviceKey": plain, "strtYymm": start, "endYymm": end, "hsSgn": hs})
+    try:
+        with urllib.request.urlopen(url, timeout=40) as r:
+            body = r.read()
+    except urllib.error.HTTPError as e:
+        hint = " 인증키와 활용신청을 확인해 주세요." if e.code in (401, 403) else ""
+        raise CollectError(f"관세청 자료 요청이 거절되었습니다. (HTTP {e.code}){hint}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        reason = getattr(e, "reason", None) or type(e).__name__
+        raise CollectError(f"관세청 자료에 연결하지 못했습니다. ({reason})") from None
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError:
+        raise CollectError("관세청 응답을 읽지 못했습니다.") from None
+    code = (root.findtext(".//resultCode") or root.findtext(".//returnReasonCode") or "").strip()
+    if code not in ("00", "0"):
+        text = root.findtext(".//returnAuthMsg") or root.findtext(".//resultMsg") or "알 수 없는 오류"
+        raise CollectError(f"관세청 자료 오류: {text.strip()} (코드 {code or '없음'})")
+    out = {}
+    for item in root.iter("item"):
+        found = re.fullmatch(r"(\d{4})\D?(\d{2})", (item.findtext("year") or "").strip())
+        item_hs = (item.findtext("hsCode") or item.findtext("hsCd") or "").strip()
+        if not found or item_hs != hs:  # 합계 행 등은 건너뛴다.
+            continue
+        period = found[1] + found[2]
+        if period in out:
+            raise CollectError(f"관세청 자료에 {period} 값이 여러 개 왔습니다. ({hs})")
+        out[period] = [int(float((item.findtext(t) or "0").replace(",", ""))) for t in ("expDlr", "expWgt")]
+    return out
+
+
+def collect_customs(tab, key):
+    c, today = tab["customs"], dt.date.today()
+    saved = load_data(tab["id"]).get("products", {})
+    products = {}
+    for item in c["products"]:
+        hs, old = item["hs"], saved.get(item["hs"], {})
+        # 처음에는 전체를, 그다음부터는 정정될 수 있는 작년과 올해만 받는다.
+        first = today.year - 1 if old else int(c["start"][:4])
+        new = {}
+        for year in range(first, today.year + 1):
+            new.update(request_customs(key, hs, f"{year}01", min(f"{year}12", today.strftime("%Y%m"))))
+        merged = {**old, **{p: v for p, v in new.items() if v[0] > 0 and v[1] > 0}}
+        if not merged:
+            raise CollectError(f"{item['name']} 자료가 비어 있습니다. ({hs})")
+        products[hs] = dict(sorted(merged.items()))
+    write_json(DATA / f"{tab['id']}.json", {
+        "updated": dt.datetime.now().isoformat(timespec="seconds"), "products": products,
+    })
+
+
+def collect_all(key, customs_key=""):
     """모든 탭을 모으고 {탭 id: 오류 문구}를 돌려준다. 한 탭이 실패해도 나머지는 모은다."""
     errors = {}
     for tab in load_tabs():
         try:
-            collect(tab, key)
+            if "customs" not in tab:
+                collect(tab, key)
+            elif customs_key:
+                collect_customs(tab, customs_key)
         except CollectError as e:
             errors[tab["id"]] = str(e)
     return errors
@@ -150,7 +215,10 @@ if __name__ == "__main__":
     api_key = os.environ.get("KOSIS_API_KEY", "").strip()
     if not api_key:
         sys.exit("KOSIS_API_KEY가 없습니다.")
-    failed = collect_all(api_key)
+    customs = os.environ.get("DATA_GO_KR_KEY", "").strip()
+    if not customs:
+        print("::notice::DATA_GO_KR_KEY가 없어 관세청 자료는 건너뜁니다.")
+    failed = collect_all(api_key, customs)
     for tab_id, message in failed.items():
         print(f"{tab_id}: {message}", file=sys.stderr)
     sys.exit(1 if failed else 0)
