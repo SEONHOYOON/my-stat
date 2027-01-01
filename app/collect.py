@@ -252,7 +252,40 @@ def collect_index(tab, key):
         products[pid] = dict(sorted({**saved.get(pid, {}), **new}.items()))
     write_json(DATA / f"{tab['id']}.json", {
         "updated": dt.datetime.now().isoformat(timespec="seconds"), "products": products,
+        "amounts": collect_amounts(tab, key, list(products)),
     })
+
+
+def collect_amounts(tab, key, ids):
+    """가격지수와 짝이 되는 제품별 수출액(달러)을 받는다. 물량은 화면에서 수출액 ÷ 가격으로 구한다."""
+    c, today = tab["index"], dt.date.today()
+    a = c["amount"]
+    base = {"method": "getList", "apiKey": key, "format": "json", "jsonVD": "Y",
+            "orgId": a["orgId"], "tblId": a["tblId"], "itmId": a["itmId"], "prdSe": "M",
+            "endPrdDe": today.strftime("%Y%m")}
+    saved, out = load_data(tab["id"]).get("amounts", {}), {}
+    for item in (p for p in c["products"] if p["id"] in ids):
+        code = item.get("amountCode")
+        if not code:  # 코드를 모르는 제품은 최근 자료에서 이름으로 찾는다.
+            recent = (today - dt.timedelta(days=120)).strftime("%Y%m")
+            rows = request_kosis({**base, "objL1": "ALL", "startPrdDe": recent})
+            found = {(r["C1"], str(r.get("C1_NM")).strip()) for r in rows if item["amountMatch"] in str(r.get("C1_NM"))}
+            exact = {f for f in found if f[1] == item["amountMatch"]}
+            found = exact or found
+            if len(found) != 1:
+                print(f"::notice::{tab['id']}: {item['name']} 수출액 항목을 정하지 못해 건너뜁니다. {sorted(n for _, n in found)}")
+                continue
+            code = found.pop()[0]
+        new = {}
+        for row in request_kosis({**base, "objL1": code, "startPrdDe": c["start"]}):
+            try:
+                new[str(row["PRD_DE"])] = int(float(str(row["DT"]).replace(",", "")))
+            except (KeyError, ValueError):
+                continue
+        if not new:
+            raise CollectError(f"{item['name']} 수출액이 비어 있습니다.")
+        out[item["id"]] = dict(sorted({**saved.get(item["id"], {}), **new}.items()))
+    return out
 
 
 def collect_all(key, customs_key=""):
