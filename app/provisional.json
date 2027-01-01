@@ -1,0 +1,16 @@
+{
+  "semiconductor-export": {
+    "202612": {
+      "usd": 74450000000,
+      "source": "산업통상부 2026년 12월 및 연간 수출입 동향 (2027년 1월 1일 발표)",
+      "sourceUrl": "https://www.motir.go.kr/kor/article/ATCL3f49a5a8c"
+    }
+  },
+  "total-export": {
+    "202612": {
+      "usd": 141298000000,
+      "source": "산업통상부 2026년 12월 및 연간 수출입 동향 (2027년 1월 1일 발표)",
+      "sourceUrl": "https://www.motir.go.kr/kor/article/ATCL3f49a5a8c"
+    }
+  }
+}

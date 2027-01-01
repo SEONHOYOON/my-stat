@@ -40,6 +40,12 @@ def repo(out):
         json.dumps(public_tabs(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for t in public_tabs():
         shutil.copyfile(DATA / f"{t['id']}.json", app / "data" / f"{t['id']}.json")
+    early = APP / "provisional.json"
+    if early.exists():
+        ids = {t["id"] for t in public_tabs()}
+        kept = {k: v for k, v in json.loads(early.read_text(encoding="utf-8")).items() if k in ids}
+        (app / "provisional.json").write_text(
+            json.dumps(kept, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     shutil.copytree(APP / "github", out, dirs_exist_ok=True)
 
 

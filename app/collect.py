@@ -42,10 +42,18 @@ def load_tabs():
 
 
 def load_data(tab_id):
-    path = DATA / f"{tab_id}.json"
-    if not path.exists():
-        return {"updated": None, "values": {}}
-    return json.loads(path.read_text(encoding="utf-8"))
+    """저장된 값에, KOSIS에 아직 없는 달의 잠정치를 "provisional"로 덧붙여 돌려준다.
+
+    잠정치(app/provisional.json)는 정부가 먼저 발표한 값이다. KOSIS에 같은 달 값이
+    들어오면 그 잠정치는 자동으로 빠진다.
+    """
+    path, early = DATA / f"{tab_id}.json", APP / "provisional.json"
+    data = {"updated": None, "values": {}}
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+    extra = json.loads(early.read_text(encoding="utf-8")) if early.exists() else {}
+    data["provisional"] = {p: v for p, v in extra.get(tab_id, {}).items() if p not in data["values"]}
+    return data
 
 
 def write_json(path, obj, mode=0o644):
