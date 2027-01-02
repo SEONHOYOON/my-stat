@@ -66,6 +66,7 @@ def load_data(tab_id):
     early = load_extra("provisional.json").get(tab_id, {})
     data["provisional"] = {p: v for p, v in early.items() if p not in data.get("values", {})}
     data["insight"] = load_extra("insights.json").get(tab_id)
+    data["weeks"] = load_extra("weekly.json").get(tab_id)  # 주간 이슈 탭, 최신 주가 맨 앞
     return data
 
 
@@ -299,6 +300,8 @@ def collect_all(key, customs_key=""):
     errors = {}
     for tab in load_tabs():
         try:
+            if "weekly" in tab:  # 사람이 쓰는 탭이라 모을 자료가 없다.
+                continue
             if "index" in tab:
                 collect_index(tab, key)
             elif "customs" not in tab:

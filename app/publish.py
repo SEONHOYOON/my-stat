@@ -44,7 +44,7 @@ def repo(out):
         if (DATA / f"{t['id']}.json").exists():
             shutil.copyfile(DATA / f"{t['id']}.json", app / "data" / f"{t['id']}.json")
     ids = {t["id"] for t in public_tabs()}
-    for name in ("provisional.json", "insights.json"):
+    for name in ("provisional.json", "insights.json", "weekly.json"):
         kept = {k: v for k, v in load_extra(name).items() if k in ids}
         (app / name).write_text(
             json.dumps(kept, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

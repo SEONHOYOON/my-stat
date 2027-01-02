@@ -1,5 +1,11 @@
 [
   {
+    "id": "weekly-issues",
+    "title": "이번 주 이슈",
+    "heading": "이번 주 증시 이슈",
+    "weekly": true
+  },
+  {
     "id": "semiconductor-export",
     "title": "반도체 수출",
     "heading": "한국 반도체 월별 수출액",
